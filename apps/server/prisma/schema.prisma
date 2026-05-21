@@ -1,0 +1,34 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum BookingStatus {
+  PENDING_OWNER_APPROVAL
+  CONFIRMED
+  DECLINED_PENDING_REFUND
+  REFUNDED
+  COMPLETED
+}
+
+enum PropertyType {
+  GUEST_HOUSE
+  HOTEL
+  FURNISHED_APARTMENT
+}
+
+model Property {
+  id               String       @id @default(uuid()) @db.Uuid
+  name             String       @db.VarChar(120)
+  city             String       @db.VarChar(80)
+  pricePerNightXaf Int
+  propertyType     PropertyType
+  description      String       @db.VarChar(2000)
+  ownerId          String       @db.Uuid
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+}
