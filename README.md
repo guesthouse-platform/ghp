@@ -208,6 +208,7 @@ Run from the monorepo root unless noted.
 | `pnpm dev` | Start all apps in development mode |
 | `pnpm build` | Build all apps |
 | `pnpm typecheck` | Run TypeScript checks across all packages |
+| `pnpm test` | Run automated tests across all packages |
 | `pnpm --filter server db:generate` | Regenerate the Prisma client from the schema |
 | `pnpm --filter server db:migrate` | Create and apply a new migration in development |
 | `pnpm --filter server db:migrate:deploy` | Apply pending migrations (production / CI) |
@@ -229,6 +230,37 @@ The `db:*` commands are thin aliases over the Prisma CLI, defined in `apps/serve
 ```
 
 Keeping a stable `db:*` surface means docs, CI, and onboarding don't have to change if the underlying tool ever does. You can always invoke `prisma` directly (e.g. `pnpm --filter server exec prisma migrate status`) for commands that aren't aliased.
+
+---
+
+## 🧪 Running Tests
+
+Automated tests use **Vitest** (runner), **Supertest** (HTTP), and a real **PostgreSQL** database. See `openspec/changes/add-testing-foundation/design.md` for the full rationale and alternatives considered.
+
+### One-time test database setup
+
+The dev Postgres container hosts a separate `ghp_test` database for tests, so test runs never touch your hand-entered dev data. Run these once:
+
+```bash
+docker exec communehub-db psql -U postgres -c 'CREATE DATABASE ghp_test;'
+pnpm --filter server db:migrate:test
+```
+
+### Running the suite
+
+| Command | What it does |
+|---|---|
+| `pnpm test` | Run all tests across the monorepo via Turborepo |
+| `pnpm --filter shared-types test` | Run only the shared schema tests |
+| `pnpm --filter server test` | Run only the server route tests |
+| `pnpm --filter server test:watch` | Watch mode for server tests |
+| `pnpm --filter server test -- --coverage` | Server tests with v8 coverage report |
+
+### Notes
+
+- Tests refuse to run unless `DATABASE_URL` ends with `/ghp_test`.
+- Every test starts with an empty database — the setup script truncates all tables `beforeEach` (table list discovered from Prisma's `dmmf`, so new models are picked up automatically).
+- **Mobile tests are deferred** to a follow-up change once form complexity justifies the setup. See `openspec/changes/add-testing-foundation/proposal.md` for the deferred-items list (Maestro, RTL, contract testing, coverage gates, CI, etc.).
 
 ---
 
