@@ -15,6 +15,18 @@ const validBody = {
 const ISO_8601 = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+const EXPECTED_PROPERTY_KEYS = [
+  'id',
+  'name',
+  'city',
+  'pricePerNightXaf',
+  'propertyType',
+  'description',
+  'ownerId',
+  'createdAt',
+  'updatedAt',
+].sort();
+
 describe('POST /api/properties', () => {
   it('creates a property and returns 201 with the full entity', async () => {
     const res = await request(app)
@@ -112,5 +124,77 @@ describe('POST /api/properties', () => {
   it('truncates between tests (no leftover row from prior test)', async () => {
     const count = await prisma.property.count();
     expect(count).toBe(0);
+  });
+});
+
+describe('GET /api/properties', () => {
+  it('returns an empty array and 200 when no rows exist', async () => {
+    const res = await request(app).get('/api/properties');
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([]);
+  });
+
+  it('returns properties newest first', async () => {
+    const a = await prisma.property.create({
+      data: { ...validBody, name: 'Alpha' },
+    });
+    // Stagger createdAt so ordering is unambiguous
+    await new Promise((r) => setTimeout(r, 5));
+    const b = await prisma.property.create({
+      data: { ...validBody, name: 'Bravo' },
+    });
+    await new Promise((r) => setTimeout(r, 5));
+    const c = await prisma.property.create({
+      data: { ...validBody, name: 'Charlie' },
+    });
+
+    const res = await request(app).get('/api/properties');
+
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveLength(3);
+    expect(res.body.map((p: { id: string }) => p.id)).toEqual([c.id, b.id, a.id]);
+  });
+
+  it('returns each row with exactly the Property fields', async () => {
+    await prisma.property.create({ data: validBody });
+
+    const res = await request(app).get('/api/properties');
+
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveLength(1);
+    expect(Object.keys(res.body[0]).sort()).toEqual(EXPECTED_PROPERTY_KEYS);
+    expect(res.body[0].createdAt).toMatch(ISO_8601);
+    expect(res.body[0].updatedAt).toMatch(ISO_8601);
+  });
+});
+
+describe('GET /api/properties/:id', () => {
+  it('returns 200 and the property for an existing id', async () => {
+    const row = await prisma.property.create({ data: validBody });
+
+    const res = await request(app).get(`/api/properties/${row.id}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ ...validBody, id: row.id });
+    expect(Object.keys(res.body).sort()).toEqual(EXPECTED_PROPERTY_KEYS);
+  });
+
+  it('returns 404 for a well-formed UUID with no row', async () => {
+    const missingId = '22222222-2222-4222-8222-222222222222';
+
+    const res = await request(app).get(`/api/properties/${missingId}`);
+
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe('NOT_FOUND');
+    expect(typeof res.body.error.message).toBe('string');
+  });
+
+  it('returns 400 for a malformed id', async () => {
+    const res = await request(app).get('/api/properties/not-a-uuid');
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+    expect(typeof res.body.error.message).toBe('string');
   });
 });

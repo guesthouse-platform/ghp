@@ -1,8 +1,66 @@
 import { Router, type Request, type Response } from 'express';
-import { createPropertyInputSchema, type Property } from 'shared-types';
+import { z } from 'zod';
+import {
+  createPropertyInputSchema,
+  type Property,
+  type PropertyType,
+} from 'shared-types';
 import { prisma } from '../prisma';
 
+type PropertyRow = {
+  id: string;
+  name: string;
+  city: string;
+  pricePerNightXaf: number;
+  propertyType: PropertyType;
+  description: string;
+  ownerId: string;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+function toPropertyDto(row: PropertyRow): Property {
+  return {
+    id: row.id,
+    name: row.name,
+    city: row.city,
+    pricePerNightXaf: row.pricePerNightXaf,
+    propertyType: row.propertyType,
+    description: row.description,
+    ownerId: row.ownerId,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+const idParamSchema = z.string().uuid();
+
 const router = Router();
+
+router.get('/', async (_req: Request, res: Response) => {
+  const rows = await prisma.property.findMany({
+    orderBy: { createdAt: 'desc' },
+  });
+  return res.status(200).json(rows.map(toPropertyDto));
+});
+
+router.get('/:id', async (req: Request, res: Response) => {
+  const parsed = idParamSchema.safeParse(req.params.id);
+  if (!parsed.success) {
+    return res.status(400).json({
+      error: { code: 'VALIDATION_ERROR', message: 'Invalid property id' },
+    });
+  }
+
+  const row = await prisma.property.findUnique({ where: { id: parsed.data } });
+  if (!row) {
+    return res.status(404).json({
+      error: { code: 'NOT_FOUND', message: 'Property not found' },
+    });
+  }
+
+  return res.status(200).json(toPropertyDto(row));
+});
 
 router.post('/', async (req: Request, res: Response) => {
   const parsed = createPropertyInputSchema.safeParse(req.body);
@@ -22,15 +80,7 @@ router.post('/', async (req: Request, res: Response) => {
   }
 
   const created = await prisma.property.create({ data: parsed.data });
-
-  const body: Property = {
-    ...parsed.data,
-    id: created.id,
-    createdAt: created.createdAt.toISOString(),
-    updatedAt: created.updatedAt.toISOString(),
-  };
-
-  return res.status(201).json(body);
+  return res.status(201).json(toPropertyDto(created));
 });
 
 export default router;

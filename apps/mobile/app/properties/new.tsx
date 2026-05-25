@@ -53,9 +53,9 @@ export default function NewPropertyScreen() {
         method: 'POST',
         body: data,
       });
-      router.push({
+      router.replace({
         pathname: '/properties/[id]',
-        params: { id: created.id, property: JSON.stringify(created) },
+        params: { id: created.id, created: '1' },
       });
     } catch (err) {
       if (err instanceof ApiError) {
